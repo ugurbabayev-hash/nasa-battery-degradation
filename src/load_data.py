@@ -41,12 +41,18 @@ def check_data(df):
             raise ValueError(f"Column '{col}' has infinite values")
 
     # check numerical ranges
-    if (df["cycle"] < 0).any() or (df["cycle"] % 1 != 0).any():
-        raise ValueError("Cycle numbers must be non-negative integers")
+    if (df["cycle"] <= 0).any() or (df["cycle"] % 1 != 0).any():
+        raise ValueError("Cycle numbers must be positive integers")
 
-    for col in ["capacity", "voltage", "rul", "soh"]:
-        if (df[col] < 0).any():
-            raise ValueError(f"Column '{col}' has negative values")
+    for col in ["capacity", "voltage"]:
+        if (df[col] <= 0).any():
+            raise ValueError(f"Column '{col}' must be positive")
+
+    if (df["rul"] < 0).any() or (df["rul"] % 1 != 0).any():
+        raise ValueError("RUL must contain non-negative integers")
+
+    if (df["soh"] < 0).any():
+        raise ValueError("SOH cannot be negative")
 
 
 def load_data(path=DATA_PATH):
