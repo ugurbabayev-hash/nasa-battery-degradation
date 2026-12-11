@@ -26,6 +26,8 @@ def check_data(df):
         raise ValueError("Some battery ids are empty")
     if (ids != ids.str.strip()).any():
         raise ValueError("Some battery ids have leading/trailing spaces")
+    if not ids.str.fullmatch(r"B[0-9]{4}").all():
+        raise ValueError("Invalid battery ID format")
 
     if df.duplicated().any():
         raise ValueError("Found duplicate rows")
@@ -37,6 +39,14 @@ def check_data(df):
             raise ValueError(f"Column '{col}' is not numeric")
         if np.isinf(df[col]).any():
             raise ValueError(f"Column '{col}' has infinite values")
+
+    # check numerical ranges
+    if (df["cycle"] < 0).any() or (df["cycle"] % 1 != 0).any():
+        raise ValueError("Cycle numbers must be non-negative integers")
+
+    for col in ["capacity", "voltage", "rul", "soh"]:
+        if (df[col] < 0).any():
+            raise ValueError(f"Column '{col}' has negative values")
 
 
 def load_data(path=DATA_PATH):
