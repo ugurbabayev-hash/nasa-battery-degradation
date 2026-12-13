@@ -1,0 +1,136 @@
+\documentclass[sigconf,nonacm]{acmart}
+\settopmatter{printacmref=false}
+\renewcommand\footnotetextcopyrightpermission[1]{}
+\pagestyle{plain}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\begin{document}
+\title{Modeling Lithium-Ion Battery Capacity Degradation Using Statistical and Numerical Methods}
+\author{Ugur Babayev}
+\author{Ibrahim Ibrahimli}
+\author{Isa Mahammadov}
+\author{Ruslan Hasanov}
+\author{Aliasgar Gasimov}
+\author{Ramal Farzaliyev}
+\affiliation{\institution{French-Azerbaijani University (UFAZ)}\city{Baku}\country{Azerbaijan}}
+\begin{abstract}
+Predicting the capacity of lithium-ion batteries at later charge--discharge cycles is useful for assessing their degradation. This study compares three empirical capacity models using a public NASA-derived cycle-level dataset containing 1,415 observations from 34 batteries. Eleven batteries with at least 50 observations were selected for chronological training and testing. Linear, exponential and quadratic functions were fitted separately to the first 70\% of each record and evaluated on the remaining observations. A constant prediction based on the last training capacity provided a reference. The exponential model achieved the lowest mean root mean squared error among the fitted functions (0.1244 Ah), but the constant baseline performed better (0.0982 Ah). All four approaches produced negative mean coefficients of determination. These findings indicate that a simple cycle-dependent degradation curve does not necessarily improve short-term extrapolation over a persistence prediction for the selected batteries.
+\end{abstract}
+\maketitle
+\section{Introduction}
+Lithium-ion batteries gradually lose usable capacity during operation. Estimating future capacity can support maintenance and planning, but degradation trajectories are not necessarily smooth or identical between cells. Empirical models provide a computationally inexpensive way to describe trends without requiring a detailed electrochemical simulation. Earlier work on capacity depletion has considered empirical models within particle-filtering frameworks \cite{saha}. The present study instead compares simple deterministic functions using a fixed chronological evaluation protocol.
+
+In this work, we ask which mathematical model best describes and predicts capacity degradation across charge--discharge cycles. We compare linear, exponential and quadratic functions using a public cycle-level dataset \cite{dataset}. We also evaluate a persistence baseline to determine whether fitting a curve adds predictive value. The focus is prediction of later observations of the same battery, rather than generalization to new batteries or estimation of failure time.
+\section{Data}
+The input is the NASA Battery Cycle-Level Dataset distributed through Kaggle \cite{dataset}, a processed dataset associated with NASA battery aging experiments \cite{nasa}. The supplied CSV contains 1,415 rows and 34 battery identifiers. Table~\ref{tab:data} describes the recorded variables using the repository's dataset documentation. The original measurement aggregation procedures are not established by the CSV alone.
+\begin{table}[h]
+\caption{Variables in the supplied cycle-level dataset.}
+\label{tab:data}
+\begin{tabular}{@{}ll@{}}\toprule
+Variable & Meaning \\ \midrule
+battery\_id & Battery identifier \\
+cycle & Recorded cycle number \\
+voltage & Voltage (V) \\
+temperature & Temperature ($^\circ$C) \\
+capacity & Discharge capacity (Ah) \\
+soh & State of health (ratio) \\
+rul & Remaining recorded cycles \\
+\bottomrule\end{tabular}
+\end{table}
+
+The loading script checks missing values, duplicate rows and battery--cycle pairs, identifier format, finite numerical values and basic physical or integer constraints. The supplied file passes these checks. No rows are imputed or rescaled. Capacity ranges from 0.5201 to 2.4990 Ah, and cycle numbers range from 1 to 168. Record lengths differ considerably; eight batteries have only one observation. State of health and remaining useful life are not used as predictors. In particular, the end of a recorded sequence does not necessarily represent physical battery failure.
+
+For modeling, we retain batteries with at least 50 observations, leaving 11 batteries and 1,131 rows. This threshold provides enough observations to fit the three functions and reserve a later test segment. Within each battery, records are sorted by cycle. The first $\lfloor 0.7N\rfloor$ observations form the training set and the rest form the test set, where $N$ is the number of records for that battery. The resulting sets contain 788 and 343 observations, respectively. No battery--cycle pair appears in both sets.
+\section{Methods}
+\subsection{Exploratory analysis}
+We calculate descriptive statistics for the numerical variables, plot individual capacity trajectories, and examine temperature and state-of-health distributions. Pearson correlation coefficients summarize pooled linear associations. For variables $x$ and $y$, the coefficient is
+\begin{equation}
+r=\frac{\sum_i(x_i-\bar{x})(y_i-\bar{y})}{\sqrt{\sum_i(x_i-\bar{x})^2\sum_i(y_i-\bar{y})^2}}.
+\end{equation}
+These descriptive coefficients combine observations from different batteries and are not interpreted as causal effects. For batteries with multiple observations, relative endpoint capacity loss is computed as $100(Q_{\rm first}-Q_{\rm last})/Q_{\rm first}$.
+\subsection{Curve fitting}
+Let $n$ denote cycle number and $Q(n)$ capacity. The three candidate functions are
+\begin{align}
+Q_L(n)&=a+bn,\\
+Q_E(n)&=a\exp(-bn),\\
+Q_P(n)&=a+bn+cn^2.
+\end{align}
+The linear model assumes a constant slope; the exponential function permits a changing slope proportional to its value; and the quadratic function allows curvature. These are empirical approximations, not mechanistic aging laws. Coefficients are estimated independently for each battery by minimizing the training sum of squared residuals,
+\begin{equation}
+S(\theta)=\sum_{i\in\mathrm{train}}[Q_i-Q(n_i;\theta)]^2.
+\end{equation}
+The polynomial fits use NumPy's \texttt{polynomial.polyfit} with degrees one and two. The exponential fit uses SciPy's \texttt{curve\_fit} \cite{scipy}, initialized with the mean training capacity and zero rate. Fits are checked for finite coefficients; rank-deficient polynomial fits and exponential covariance warnings are rejected. Parameters are not constrained to enforce monotonic degradation. The 11 batteries yield 33 fitted functions.
+\subsection{Evaluation and baseline}
+Predictions are generated at the held-out cycle numbers without refitting on test observations. The persistence baseline assigns every test cycle of a battery the capacity of its last training observation. It uses no future capacity information and requires no fitted coefficients.
+
+For $m$ test observations, with residual $e_i=Q_i-\hat Q_i$, we calculate
+\begin{align}
+\mathrm{RMSE}&=\sqrt{m^{-1}\sum_i e_i^2},\\
+\mathrm{MAE}&=m^{-1}\sum_i|e_i|,\\
+R^2&=1-\frac{\sum_i e_i^2}{\sum_i(Q_i-\bar Q)^2}.
+\end{align}
+Here $\bar Q$ is the test mean for the battery. RMSE penalizes larger errors more strongly than MAE. Negative $R^2$ indicates a larger squared error than the test-mean reference; this reference is not a deployable prediction because it requires future observations. Metrics are first calculated separately for each battery, then averaged with equal battery weights. This prevents longer records from dominating the comparison.
+\section{Results}
+\subsection{Exploratory findings}
+Figure~\ref{fig:capacity} shows the heterogeneous capacity trajectories. Of the 26 batteries with multiple observations, 20 end at a lower capacity than their first observation and six end at a higher capacity. For example, B0005 decreases from 1.8620 to 1.3282 Ah, corresponding to a 28.67\% endpoint loss. B0006 has a 39.56\% endpoint loss. These endpoint statistics describe observed records, not necessarily irreversible physical loss.
+\begin{figure*}[t]
+\centering\includegraphics[width=.88\textwidth]{figures/capacity_by_cycle.png}
+\caption{Recorded capacity against cycle number for all 34 batteries. Panels share a capacity scale; record lengths and trajectories differ.}\label{fig:capacity}
+\end{figure*}
+Figure~\ref{fig:dist} summarizes the temperature and state-of-health observations. Median temperature is 31.14 degrees Celsius and median state of health is 0.8504. Figure~\ref{fig:corr} shows pooled Pearson correlations. Capacity correlates with cycle number ($r=-0.256$), temperature ($r=0.536$), and state of health ($r=0.643$). The weak pooled cycle association does not rule out stronger within-battery trends.
+\begin{figure}[t]\centering\includegraphics[width=\linewidth]{figures/temperature_and_soh.png}\caption{Distributions of temperature and state of health across all recorded observations.}\label{fig:dist}\end{figure}
+\begin{figure}[t]\centering\includegraphics[width=\linewidth]{figures/correlation_heatmap.png}\caption{Pooled Pearson correlations between numerical dataset variables.}\label{fig:corr}\end{figure}
+\subsection{Predictive performance}
+Table~\ref{tab:metrics} and Figure~\ref{fig:errors} compare the four approaches. Exponential fitting gives the lowest mean RMSE and MAE among the three fitted models. Nevertheless, persistence gives the lowest errors overall. Its mean RMSE is approximately 21.1\% lower than that of the exponential model. All approaches have negative mean $R^2$.
+\begin{table}[h]\centering\caption{Mean held-out metrics across 11 batteries. Errors are in Ah.}\label{tab:metrics}
+\begin{tabular}{@{}lrrr@{}}\toprule
+Model & RMSE & MAE & $R^2$\\\midrule
+Persistence & \textbf{0.0982} & \textbf{0.0862} & \textbf{-2.27}\\
+Exponential & 0.1244 & 0.1119 & -8.28\\
+Linear & 0.1548 & 0.1402 & -12.27\\
+Quadratic & 0.1747 & 0.1587 & -10.66\\\bottomrule\end{tabular}\end{table}
+\begin{figure}[t]\centering\includegraphics[width=\linewidth]{figures/error_comparison.png}\caption{Mean RMSE and MAE for the fitted models and persistence baseline. Lower values indicate smaller prediction errors.}\label{fig:errors}\end{figure}
+
+The exponential function has the lowest RMSE among fitted models for seven batteries; the quadratic function wins for the remaining four. For B0005, exponential RMSE is 0.0211 Ah and $R^2=0.712$. For B0006, the quadratic model achieves RMSE of 0.0268 Ah and $R^2=0.711$. In contrast, B0042 is difficult for all three fitted models: their RMSE values range from 0.5686 to 0.8862 Ah. These differences show why an average alone cannot characterize every battery.
+\begin{figure*}[t]\centering\includegraphics[width=.88\textwidth]{figures/actual_vs_predicted.png}\caption{Held-out observed capacity and predictions of the three fitted functions for each selected battery.}\label{fig:pred}\end{figure*}
+Figure~\ref{fig:pred} compares the fitted predictions with actual test capacities separately for each battery. Figure~\ref{fig:resid} shows the residuals of the three fitted models across held-out cycles. Positive residuals indicate underprediction, while negative residuals indicate overprediction. The residuals vary across models and batteries, demonstrating that a single curve shape does not consistently capture later behavior.
+\begin{figure}[t]\centering\includegraphics[width=\linewidth]{figures/residual_plots.png}\caption{Test residuals (actual minus predicted capacity) for the three fitted models. The dashed line marks zero error.}\label{fig:resid}\end{figure}
+\section{Discussion}
+The exponential model is the strongest of the three fitted functions according to the mean held-out errors, but this is not sufficient evidence of reliable prediction. The persistence baseline outperforms all fitted models on the aggregate metrics. A plausible explanation is that extrapolating a training trend can amplify errors when later capacity trajectories change slope or fluctuate. Persistence avoids estimating such a slope, although it cannot describe continued long-term decline. The comparison therefore supports the inclusion of simple reference predictions when evaluating more elaborate degradation models.
+
+The quadratic function is more flexible during fitting, but its extrapolation can be sensitive to the estimated curvature. Its performance varies substantially across batteries, including several cases where it is the best fitted function. The exponential function also lacks a physical monotonicity constraint in this implementation. Consequently, neither its functional form nor its relative ranking establishes a universal degradation law.
+
+Several limitations restrict the interpretation. First, only cycle number is used as a predictor. Temperature, voltage and operating conditions may be relevant, but the present analysis does not isolate their effects. Second, the minimum record length excludes 23 batteries, so the results describe a selected subset. Third, the single chronological split per battery provides no estimate of variation across alternative forecast horizons. The reported averages are descriptive; no confidence intervals or significance tests were computed. Fourth, the pooled correlations include repeated observations and differences between batteries, and cannot identify causal mechanisms. Finally, negative mean $R^2$ values are influenced by the variation of the test capacities and should be interpreted alongside absolute errors.
+
+Future work could use rolling-origin evaluation to compare several forecast horizons, assess uncertainty across batteries, and test physically constrained or piecewise degradation models. Additional predictors should be evaluated only when their values would be available at prediction time. Such extensions would help distinguish improved prediction from merely improved fitting.
+\section{Conclusion}
+We compared three empirical capacity functions using chronological held-out observations from 11 lithium-ion batteries. The exponential function had the lowest mean error among the fitted models, but the last-training-capacity baseline achieved better aggregate predictive accuracy. These results highlight the limitations of cycle-only extrapolation and the importance of evaluating against a simple reference.
+\section{Reproducibility}
+\textbf{Repository:} \url{https://github.com/ugurbabayev-hash/nasa-battery-degradation}.
+The repository contains the input CSV, Python scripts, pinned Conda environment, configuration, unit tests, README and generated tables and figures. Python, NumPy, pandas, SciPy and Matplotlib are used for the numerical analysis. Snakemake coordinates dataset validation, exploration, preprocessing, fitting, evaluation and visualization. The dataset is also available at the Kaggle link in Reference~\cite{dataset}.
+\begin{verbatim}
+conda env create -f environment.yml
+conda activate battery
+python -m pytest -q
+snakemake --cores 1 --forceall
+\end{verbatim}
+The repository's 51 unit tests passed in the review environment. The team reported successful execution of the seven workflow jobs on Linux. Automatic downloading from an absent local CSV was not independently verified during this paper preparation.
+\section{Team Contributions}
+\begin{table}[h]\caption{Technical contributions recorded in the repository.}\centering\small
+\begin{tabular}{@{}p{.31\linewidth}p{.64\linewidth}@{}}\toprule
+Member & Contribution\\\midrule
+Ugur Babayev & Repository, loading, validation, exploration, preprocessing, fitting, evaluation, workflow and environment.\\
+Ibrahim Ibrahimli & Model unit tests and pipeline testing.\\
+Isa Mahammadov & Data validation unit tests.\\
+Ruslan Hasanov & Dataset acquisition and download script.\\
+Aliasgar Gasimov & Repository documentation.\\
+Ramal Farzaliyev & Prediction, residual and error comparison figures.\\\bottomrule\end{tabular}\end{table}
+\section{AI Usage Disclosure}
+Gemini was used for brainstorming project ideas. ChatGPT assisted with planning the analysis, generating and reviewing code, interpreting numerical outputs, debugging, documentation and drafting this manuscript. Codex assisted with implementation and revision of Python scripts, tests, configuration, workflow integration, visualization and README documentation. ChatGPT was used to generate the initial manuscript draft based on the repository, numerical results, and course template. 
+\begin{thebibliography}{9}
+\bibitem{dataset} yashxss. NASA Battery Cycle-Level Dataset. Kaggle. \url{https://www.kaggle.com/datasets/yashxss/nasa-battery-cycle-level-dataset}.
+\bibitem{nasa} NASA Ames Prognostics Center of Excellence. Li-ion Battery Aging Datasets. NASA Open Data Portal. \url{https://data.nasa.gov/dataset/li-ion-battery-aging-datasets}.
+\bibitem{saha} B. Saha and K. Goebel. 2009. Modeling Li-ion Battery Capacity Depletion in a Particle Filtering Framework. Annual Conference of the Prognostics and Health Management Society.
+\bibitem{scipy} P. Virtanen et al. 2020. SciPy 1.0: Fundamental Algorithms for Scientific Computing in Python. \textit{Nature Methods} 17, 261--272.
+\end{thebibliography}
+\end{document}
