@@ -58,7 +58,7 @@ The baseline achieved a mean RMSE of **0.0982 Ah**, a mean MAE of **0.0862 Ah**,
 
 ## Visualizations
 
-The [exploratory analysis script](src/explore.py) generates the following figures from the full dataset.
+The [exploratory analysis script](src/explore.py) generates the first three figures from the full dataset.
 
 ### Capacity by cycle
 
@@ -77,6 +77,24 @@ The histograms show the distribution of temperature and SoH across recorded cycl
 The heatmap shows Pearson correlations between the numeric columns. The values summarize associations across all batteries and cannot establish causal effects.
 
 ![Pearson correlation matrix for cycle, voltage, temperature, capacity, SoH, and RUL](results/figures/correlation_heatmap.png)
+
+### Actual and predicted capacity
+
+Each panel shows one battery's test cycles. The solid line shows measured capacity and the dashed lines show predictions from the three fitted models. The panels use separate axis scales.
+
+![Measured and predicted test capacity for each battery](results/figures/actual_vs_predicted.png)
+
+### Residuals
+
+Residuals equal measured capacity minus predicted capacity. Points above zero indicate underprediction. The plot combines test cycles from all selected batteries.
+
+![Residuals by cycle for the three fitted models](results/figures/residual_plots.png)
+
+### Error comparison
+
+The bars compare mean RMSE and MAE for the three fitted models and the naive baseline. Each battery has equal weight.
+
+![Mean test errors in ampere-hours for the fitted models and naive baseline](results/figures/error_comparison.png)
 
 ## Limitations
 
@@ -110,7 +128,8 @@ nasa-battery-degradation/
 │   ├── explore.py
 │   ├── preprocess.py
 │   ├── models.py
-│   └── evaluate.py
+│   ├── evaluate.py
+│   └── visualize.py
 ├── tests/
 │   ├── test_load_data.py
 │   ├── test_models.py
@@ -120,7 +139,10 @@ nasa-battery-degradation/
     ├── figures/
     │   ├── capacity_by_cycle.png
     │   ├── temperature_and_soh.png
-    │   └── correlation_heatmap.png
+    │   ├── correlation_heatmap.png
+    │   ├── actual_vs_predicted.png
+    │   ├── residual_plots.png
+    │   └── error_comparison.png
     └── tables/
         ├── baseline_metrics.csv
         ├── baseline_summary.csv
@@ -171,7 +193,7 @@ All 51 tests passed and the full Snakemake workflow completed successfully in a 
 
 The default target, `all`, lists the required outputs. Snakemake runs the rules needed to produce missing or outdated files. Use `snakemake --cores 1 --forceall` to regenerate all outputs, including those already in the repository.
 
-The `explore` and `preprocess` rules read the input CSV independently. Model fitting depends on the training split. Evaluation uses the fitted parameters and test split, plus the training split for the baseline.
+The `explore` and `preprocess` rules read the input CSV independently. Model fitting depends on the training split. Evaluation uses the fitted parameters and test split, plus the training split for the baseline. The `visualize` rule then runs [visualize.py](src/visualize.py) using the predictions, model comparison, and baseline summary.
 
 | Rule | Outputs |
 | --- | --- |
@@ -180,6 +202,7 @@ The `explore` and `preprocess` rules read the input CSV independently. Model fit
 | `preprocess` | Chronological splits in `data/processed/train.csv` and `data/processed/test.csv` |
 | `fit_models` | [Fitted parameters](results/tables/model_parameters.csv) for each battery and model |
 | `evaluate` | [Per-battery metrics](results/tables/model_metrics.csv), [model comparison](results/tables/model_comparison.csv), [predictions and residuals](results/tables/predictions.csv), and separate baseline metrics and summary |
+| `visualize` | Actual vs predicted capacity, residual plots, and error comparison in [results/figures](results/figures/) |
 
 Run pytest separately from Snakemake.
 
@@ -192,7 +215,7 @@ Run pytest separately from Snakemake.
 | Isa Mahammadov | Data validation unit tests |
 | Ruslan Hasanov | Dataset acquisition and download script |
 | Aliasgar Gasimov | Repository documentation |
-| Ramal Farzaliyev | Visualization (currently pending) |
+| Ramal Farzaliyev | Model evaluation figures for actual and predicted capacity, residuals, and error comparison |
 
 ## AI use disclosure
 

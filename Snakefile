@@ -18,7 +18,10 @@ rule all:
         "results/tables/model_comparison.csv",
         "results/tables/baseline_metrics.csv",
         "results/tables/baseline_summary.csv",
-        "results/tables/predictions.csv"
+        "results/tables/predictions.csv",
+        "results/figures/actual_vs_predicted.png",
+        "results/figures/residual_plots.png",
+        "results/figures/error_comparison.png"
 
 
 rule download_data:
@@ -87,3 +90,17 @@ rule evaluate:
         "results/tables/predictions.csv"
     shell:
         "python src/evaluate.py"
+
+
+rule visualize:
+    input:
+        "results/tables/predictions.csv",
+        "results/tables/model_comparison.csv",
+        "results/tables/baseline_summary.csv",
+        "src/visualize.py"
+    output:
+        "results/figures/actual_vs_predicted.png",
+        "results/figures/residual_plots.png",
+        "results/figures/error_comparison.png"
+    shell:
+        "python src/visualize.py"
