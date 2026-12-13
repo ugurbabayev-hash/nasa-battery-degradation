@@ -1,334 +1,191 @@
-# Lithium-Ion Battery Capacity Degradation Analysis
-
-**Modeling Discharge Capacity Fade Across Charge–Discharge Cycles: A Computational Investigation**
-
-**Authors:** Ugur Babayev, Ibrahim Ibrahimli, Isa, Ruslan Hasanov, Ramal, Aliasgar
+# Modeling Lithium-Ion Battery Capacity Degradation Using Statistical and Numerical Methods
 
 Computer Science for Physics and Chemistry (CSPC) · French-Azerbaijani University (UFAZ), Baku, Azerbaijan
 
-This project investigates how classical empirical degradation models capture discharge capacity fade in lithium-ion batteries across repeated charge–discharge cycles. Using cycle-level experimental measurements derived from the NASA Ames Prognostics Center of Excellence (PCoE) battery aging dataset, the workflow integrates automated dataset acquisition and schema validation, exploratory statistical and thermal diagnostics, chronological per-cell train/test partitioning, linear and nonlinear curve fitting, and out-of-sample extrapolation benchmarking.
+## Authors
 
-The objective is to evaluate and compare three parametric degradation laws—linear, exponential, and quadratic—for forecasting discharge capacity (`capacity`, in Ah) on established cycling records, not to construct an electrochemical continuum simulation or propose a new cell chemistry. The entire computational workflow is configured via `Snakefile`, pinned in `environment.yml`, and verified with `pytest`.
+Ugur Babayev, Ibrahim Ibrahimli, Isa Mahammadov, Ruslan Hasanov, Aliasgar Gasimov, and Ramal Farzaliyev
 
-## Contents
+## Research Question
 
-* [Research question](#research-question)
-* [Dataset](#dataset)
-* [Installation](#installation)
-* [Reproducing the analysis](#reproducing-the-analysis)
-* [Scientific methods](#scientific-methods)
-* [Results](#results)
-* [Limitations](#limitations)
-* [Running tests](#running-tests)
-* [Repository structure](#repository-structure)
-* [Team contributions](#team-contributions)
-* [AI use disclosure](#ai-use-disclosure)
-* [References](#references)
-* [License](#license)
+Which mathematical model best describes and predicts lithium-ion battery capacity degradation across charge–discharge cycles?
 
----
+We compare linear, exponential, and quadratic models by how accurately they predict capacity on later cycles of the same battery.
 
-## Research question
+## Dataset Description
 
-Can standard cycle-level parametric degradation laws—linear, exponential, and quadratic—accurately extrapolate lithium-ion battery discharge capacity from early cycling history to late-life regimes, and how do rest-induced capacity regeneration and accelerated late-life aging limit out-of-sample predictive accuracy?
+The [NASA Battery Cycle-Level Dataset](https://www.kaggle.com/datasets/yashxss/nasa-battery-cycle-level-dataset) contains 1,415 observations from 34 batteries. The [input CSV](data/battery_cycle_level_dataset_CLEAN_FINAL.csv) is included in the repository.
 
-The investigation connects three complementary components:
-1. **Exploratory diagnostics (`src/explore.py`):** Quantifying capacity fade percentages, feature distributions (including State of Health and temperature), and pairwise Pearson correlations across all 34 cells (1,415 total cycle records).
-2. **Leakage-free chronological splitting (`src/preprocess.py`):** Filtering for cells with sufficient cycling depth ($\ge 50$ cycles) and partitioning each cell independently along its own timeline (70% training / 30% testing) without shuffling.
-3. **Parametric curve fitting and extrapolation benchmarking (`src/models.py`, `src/evaluate.py`):** Fitting linear, exponential, and quadratic laws for discharge capacity on early cycles and evaluating out-of-sample error metrics ($\mathrm{RMSE}$, $\mathrm{MAE}$, $R^2$) on held-out late cycles.
+Each row represents one recorded cycle for one battery. The table below describes the seven columns in the cycle-level CSV.
 
----
+| Column | Description |
+| --- | --- |
+| `battery_id` | Identifier used to group observations from the same battery, such as `B0005`. |
+| `cycle` | Cycle number within the battery's record. It determines the order of observations. |
+| `voltage` | Voltage reported for the cycle, in volts (V). |
+| `temperature` | Temperature reported for the cycle, in degrees Celsius (°C). |
+| `capacity` | Discharge capacity in ampere-hours (Ah), the quantity the models predict. |
+| `soh` | State of health, expressed as the ratio of current capacity to the battery's first recorded capacity. |
+| `rul` | Remaining useful life label, equal to the last recorded cycle number minus the current cycle number. |
 
-## Dataset
+The definitions of `soh` and `rul` match the values in the supplied CSV. A `rul` of zero marks the end of a record and does not establish that the battery failed at that point.
 
-The primary dataset is the public [NASA Battery Cycle-Level Dataset](https://www.kaggle.com/datasets/yashxss/nasa-battery-cycle-level-dataset), compiled from the NASA Ames Prognostics Center of Excellence (PCoE) lithium-ion battery aging experiments [1]. The cleaned cycle-level table is stored locally at `data/battery_cycle_level_dataset_CLEAN_FINAL.csv` and can also be automatically downloaded and verified using `download_data.py`.
+## Methods
 
-| Property | Value |
-| :--- | :--- |
-| Source | NASA Ames PCoE / Kaggle Cycle-Level Release (`yashxss/nasa-battery-cycle-level-dataset`) |
-| Local file | `data/battery_cycle_level_dataset_CLEAN_FINAL.csv` |
-| Total observations | 1,415 discharge cycle records |
-| Total cells in raw table | 34 battery cells (`B0005` through `B0056`) |
-| Cells retained for modeling ($\ge 50$ cycles) | 11 cells (`B0005`–`B0007`, `B0018`, `B0042`–`B0048`) |
-| Cycle depth range (modeled cells) | 66 to 168 discharge cycles per cell |
-| Schema columns (7) | `battery_id`, `cycle`, `voltage` (V), `temperature` (°C), `capacity` (Ah), `soh`, `rul` |
-| Target variable modeled | `capacity` (discharge capacity, Ah) |
-| Format | CSV (comma-separated values) |
-| Dataset license | Apache License 2.0 (`data/LICENSE`) |
+The workflow checks the schema, missing and invalid values, and duplicate battery–cycle pairs. Exploratory analysis covers capacity by cycle, temperature, state of health (SoH), and Pearson correlations across the dataset.
 
-### Automated data validation (`src/load_data.py`)
+For modeling, we retain the 11 batteries with at least 50 observations each. We sort each battery's records by cycle and use the earliest 70% (rounded down) for training and the remainder for testing. This gives 788 training and 343 test observations.
 
-Before any analysis runs, `load_data()` enforces strict domain and schema invariants via `check_data()`:
-* **Completeness & uniqueness:** Verifies exact presence of all 7 columns, rejects empty tables, NaN/null entries, infinite numeric values, and duplicate `(battery_id, cycle)` pairs.
-* **Identifier formatting:** Enforces strict string matching against the regex pattern `^B[0-9]{4}$` with no leading or trailing whitespace.
-* **Physical & domain bounds:** Requires `cycle` to be positive integers ($\ge 1$), `capacity` and `voltage` to be strictly positive ($> 0$), `rul` (Remaining Useful Life) to be non-negative integers ($\ge 0$), and `soh` to be non-negative ($\ge 0$).
-
-### Descriptive statistics across all 1,415 cycle observations
-
-Recorded in `results/tables/descriptive_statistics.csv`:
-
-| Variable | Mean | Std. Dev. | Min | Median (50%) | Max |
-| :--- | :---: | :---: | :---: | :---: | :---: |
-| `cycle` | 55.39 | 42.73 | 1.00 | 43.00 | 168.00 |
-| `voltage` (V) | 3.421 | 0.166 | 2.530 | 3.453 | 3.753 |
-| `temperature` (°C) | 26.59 | 13.20 | 7.68 | 31.14 | 55.00 |
-| `capacity` (Ah) | 1.501 | 0.317 | 0.520 | 1.504 | 2.499 |
-| `soh` | 0.849 | 0.119 | 0.604 | 0.850 | 1.049 |
-| `rul` (cycles) | 54.18 | 43.71 | 0.00 | 43.00 | 167.00 |
-
-### Modeled battery cells summary ($\ge 50$ cycles)
-
-Cells with fewer than 50 recorded cycles (such as single-cycle entries `B0034`–`B0038`, `B0051`–`B0056`, or short tests `B0025`–`B0033`, `B0039`–`B0041`, `B0049`–`B0050`, `B0053`) are included in global exploratory tables (`results/tables/battery_summary.csv`) but excluded by `src/preprocess.py` (`MIN_ROWS = 50`) so each modeled trajectory has sufficient longitudinal depth:
-
-| Battery ID | Cycles | Train / Test Split | Initial Capacity (Ah) | Final Capacity (Ah) | Capacity Loss (%) |
-| :--- | :---: | :---: | :---: | :---: | :---: |
-| `B0005` | 168 | 117 / 51 | 1.862 | 1.328 | 28.67% |
-| `B0006` | 155 | 108 / 47 | 2.061 | 1.246 | 39.56% |
-| `B0007` | 168 | 117 / 51 | 1.919 | 1.457 | 24.08% |
-| `B0018` | 132 | 92 / 40 | 1.863 | 1.353 | 27.39% |
-| `B0042` | 99 | 69 / 30 | 1.769 | 1.411 | 20.24% |
-| `B0043` | 66 | 46 / 20 | 1.732 | 1.308 | 24.47% |
-| `B0044` | 66 | 46 / 20 | 1.689 | 1.251 | 25.96% |
-| `B0045` | 70 | 49 / 21 | 1.213 | 0.749 | 38.23% |
-| `B0046` | 69 | 48 / 21 | 1.798 | 1.242 | 30.95% |
-| `B0047` | 69 | 48 / 21 | 1.706 | 1.189 | 30.33% |
-| `B0048` | 69 | 48 / 21 | 1.660 | 1.225 | 26.19% |
-
----
-
-## Installation
-
-The scientific workflow uses Python 3.11.16, NumPy 2.4.6, SciPy 1.17.1, pandas 2.3.3, Matplotlib 3.11.2, scikit-learn 1.9.1, pytest 9.2.0, and Snakemake 9.22.0. All primary dependency versions are pinned in `environment.yml`.
-
-Prerequisites:
-
-* Git and Conda (or Mamba / compatible environment manager).
-* Internet access for initial Conda environment creation (and optional dataset retrieval via `kagglehub==0.3.12`).
-
-Clone the repository and create the Conda environment:
-
-    git clone https://github.com/ugurbabayev-hash/nasa-battery-degradation.git
-    cd nasa-battery-degradation
-    conda env create -f environment.yml
-    conda activate battery
-
-If the environment already exists, activate it instead of creating it again. Confirm the active Python and Snakemake installations:
-
-    python --version
-    snakemake --version
-
-The environment specifies Python 3.11.16 and Snakemake 9.22.0. If your shell still resolves `python` to the system interpreter after activation, check `command -v python` and your `PATH` ordering.
-
----
-
-## Reproducing the analysis
-
-From the repository root, with the `battery` environment active:
-
-    snakemake --cores 1
-
-Snakemake manages all file dependencies and executes four sequential rules (`explore` → `preprocess` → `fit_models` → `evaluate`) to generate every intermediate split, summary table, and figure.
-
-To inspect the execution DAG and planned jobs without running the analysis:
-
-    snakemake --cores 1 -n
-
-Generated artifacts are stored under `data/processed/` and `results/`. The primary outputs produced by the workflow are:
-
-| Output | Rule | Description |
-| :--- | :---: | :--- |
-| `results/tables/descriptive_statistics.csv` | `explore` | Summary statistics (count, mean, std, quartiles) across numeric columns |
-| `results/tables/battery_summary.csv` | `explore` | Per-battery observation count, initial/final capacity, and percentage loss |
-| `results/tables/pearson_correlations.csv` | `explore` | $6 \times 6$ pairwise Pearson correlation matrix |
-| `results/figures/capacity_by_cycle.png` | `explore` | 34-panel grid of discharge capacity vs. cycle number (300 DPI) |
-| `results/figures/temperature_and_soh.png` | `explore` | Histograms (25 bins) of operating temperature and SOH (300 DPI) |
-| `results/figures/correlation_heatmap.png` | `explore` | Annotated diverging correlation heatmap (`RdBu_r`, 300 DPI) |
-| `data/processed/train.csv` | `preprocess` | Chronological first 70% of cycles across the 11 retained cells (788 rows) |
-| `data/processed/test.csv` | `preprocess` | Chronological final 30% of cycles across the 11 retained cells (343 rows) |
-| `results/tables/model_parameters.csv` | `fit_models` | Fitted parameters $(a, b, c)$ for all 33 `(battery_id, model)` combinations |
-| `results/tables/model_metrics.csv` | `evaluate` | Per-battery test-set $\mathrm{RMSE}$, $\mathrm{MAE}$, and $R^2$ |
-| `results/tables/model_comparison.csv` | `evaluate` | Mean $\mathrm{RMSE}$, $\mathrm{MAE}$, and $R^2$ ranked across models |
-| `results/tables/predictions.csv` | `evaluate` | Cycle-by-cycle actual capacity, predicted capacity, and residuals |
-
-Generated files may not be present immediately after cloning the repository on a clean checkout. Run `snakemake --cores 1` before attempting to open them.
-
----
-
-## Scientific methods
-
-### Capacity fade & exploratory indicators
-
-Lithium-ion cells undergo irreversible discharge capacity fade during repeated charge–discharge cycling driven by solid-electrolyte interphase (SEI) layer growth on the anode, loss of cyclable lithium inventory, and structural degradation of active electrode materials [2]. In the exploratory stage (`src/explore.py`), dataset columns including State of Health (`soh`) and Remaining Useful Life (`rul`) are summarized, and percentage capacity loss over a cell's recorded lifespan is computed as:
-
-$$\Delta C_{\%} = 100 \times \frac{C_{\mathrm{initial}} - C_{\mathrm{final}}}{C_{\mathrm{initial}}}$$
-
-### Exploratory correlation analysis (`src/explore.py`)
-
-Pairwise linear relationships among the six numeric variables (`cycle`, `voltage`, `temperature`, `capacity`, `soh`, `rul`) are quantified using the sample Pearson correlation coefficient $r$:
-
-$$r_{xy} = \frac{\sum_{i=1}^{N} (x_i - \bar{x})(y_i - \bar{y})}{\sqrt{\sum_{i=1}^{N} (x_i - \bar{x})^2 \sum_{i=1}^{N} (y_i - \bar{y})^2}}$$
-
-### Chronological train/test partitioning (`src/preprocess.py`)
-
-To prevent temporal data leakage from future cycles into parameter estimation, `split_data()` filters for batteries with at least `MIN_ROWS = 50` cycles, sorts each cell strictly by ascending `cycle`, and splits each cell's timeline at index $\lfloor 0.70 \times N_{\mathrm{cell}} \rfloor$ (`TRAIN_PERCENT = 70`) without shuffling, yielding **788 training rows** and **343 testing rows** across the 11 retained cells. An explicit relational join check asserts that `train` and `test` share zero `(battery_id, cycle)` pairs.
-
-### Parametric capacity degradation models (`src/models.py`)
-
-For each of the 11 retained cells, three empirical degradation laws are fitted independently to predict discharge capacity $\hat{C}(n)$ (in Ah) as a function of cycle index $n$:
-
-1. **Linear degradation model** (ordinary least squares via `numpy.polynomial.polynomial.polyfit` with degree 1):
-   $$\hat{C}_{\mathrm{lin}}(n) = a + b n$$
-
-2. **Exponential degradation model** (nonlinear least squares via `scipy.optimize.curve_fit`, initialized at $p_0 = (\bar{C}_{\mathrm{train}}, 0.0)$, with `OptimizeWarning` promoted to a strict exception to reject non-identifiable covariance fits):
-   $$\hat{C}_{\mathrm{exp}}(n) = a \, e^{-b n}$$
-
-3. **Quadratic degradation model** (second-order polynomial least squares via `polyfit` with degree 2 and explicit design-matrix rank verification):
-   $$\hat{C}_{\mathrm{quad}}(n) = a + b n + c n^2$$
-
-### Out-of-sample evaluation metrics (`src/evaluate.py`)
-
-Fitted parameters are extrapolated onto the held-out final 30% of cycles ($n \in \text{test}$) and evaluated per battery and model against observed discharge capacity using Root Mean Squared Error ($\mathrm{RMSE}$), Mean Absolute Error ($\mathrm{MAE}$), and the coefficient of determination ($R^2$):
-
-$$\mathrm{RMSE} = \sqrt{\frac{1}{N} \sum_{i=1}^{N} (C_i - \hat{C}_i)^2}, \qquad \mathrm{MAE} = \frac{1}{N} \sum_{i=1}^{N} |C_i - \hat{C}_i|, \qquad R^2 = 1 - \frac{\sum_{i=1}^{N} (C_i - \hat{C}_i)^2}{\sum_{i=1}^{N} (C_i - \bar{C}_{\mathrm{test}})^2}$$
-
----
+We fit each model separately for each battery using only its training observations. Cycle number is the sole predictor. We use polynomial least squares for the linear and quadratic models and nonlinear least squares for the exponential model.
 
 ## Results
 
-The values below correspond to the recorded Snakemake outputs in `results/tables/pearson_correlations.csv`, `results/tables/model_comparison.csv`, and `results/tables/model_metrics.csv`.
+The [model comparison](results/tables/model_comparison.csv) gives each battery equal weight. We calculate root mean squared error (RMSE), mean absolute error (MAE), and the coefficient of determination (R²) on each battery's test observations, then average each metric across batteries.
 
-### Pairwise Pearson correlations (`results/tables/pearson_correlations.csv`)
+| Model | Capacity at cycle $n$ | Mean RMSE (Ah) | Mean MAE (Ah) | Mean R² |
+| --- | --- | ---: | ---: | ---: |
+| Exponential | $a e^{-bn}$ | 0.1244 | 0.1119 | −8.28 |
+| Linear | $a + bn$ | 0.1548 | 0.1402 | −12.27 |
+| Quadratic | $a + bn + cn^2$ | 0.1747 | 0.1587 | −10.66 |
 
-Linear correlations across all 1,415 cycle observations:
+**The exponential model had the lowest mean RMSE and MAE.** It also had the lowest [test RMSE](results/tables/model_metrics.csv) for 7 of the 11 batteries. The quadratic model had the lowest RMSE for the other 4.
 
-| Variable | `cycle` | `voltage` | `temperature` | `capacity` | `soh` | `rul` |
-| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| `cycle` | 1.00 | 0.04 | 0.03 | −0.26 | **−0.62** | −0.36 |
-| `voltage` | 0.04 | 1.00 | 0.25 | 0.47 | 0.26 | 0.37 |
-| `temperature` | 0.03 | 0.25 | 1.00 | **0.54** | 0.42 | 0.17 |
-| `capacity` | −0.26 | 0.47 | **0.54** | 1.00 | **0.64** | 0.45 |
-| `soh` | **−0.62** | 0.26 | 0.42 | **0.64** | 1.00 | 0.33 |
-| `rul` | −0.36 | 0.37 | 0.17 | 0.45 | 0.33 | 1.00 |
+## Visualizations
 
-### Aggregate model comparison across test splits (`results/tables/model_comparison.csv`)
+The [exploratory analysis script](src/explore.py) generates the following figures from the full dataset.
 
-Mean out-of-sample error metrics evaluated over the final 30% of cycles across all 11 modeled cells (ranked by `mean_rmse`):
+### Capacity by cycle
 
-| Model | Formula | Mean RMSE (Ah) | Mean MAE (Ah) | Mean $R^2$ |
-| :--- | :--- | :---: | :---: | :---: |
-| **Exponential** | $\hat{C}(n) = a e^{-bn}$ | **0.1244** | **0.1119** | **−8.28** |
-| **Linear** | $\hat{C}(n) = a + bn$ | 0.1548 | 0.1402 | −12.27 |
-| **Quadratic** | $\hat{C}(n) = a + bn + cn^2$ | 0.1747 | 0.1587 | −10.66 |
+Each panel shows one battery. The panels allow comparison of capacity changes across batteries with different record lengths.
 
-### Per-battery test-set error metrics (`results/tables/model_metrics.csv`)
+![Discharge capacity plotted against cycle number for each battery](results/figures/capacity_by_cycle.png)
 
-| Battery ID | Exponential RMSE (Ah) | Linear RMSE (Ah) | Quadratic RMSE (Ah) | Exponential $R^2$ | Quadratic $R^2$ |
-| :--- | :---: | :---: | :---: | :---: | :---: |
-| `B0005` | **0.0211** | 0.0326 | 0.1614 | **+0.712** | −15.810 |
-| `B0006` | 0.0634 | 0.1194 | **0.0268** | −0.625 | **+0.711** |
-| `B0007` | **0.0198** | 0.0430 | 0.1024 | **+0.698** | −7.034 |
-| `B0018` | **0.0570** | 0.0800 | 0.0906 | −3.300 | −9.872 |
-| `B0042` | **0.5686** | 0.7122 | 0.8862 | −12.018 | −30.625 |
-| `B0043` | **0.0853** | 0.0866 | 0.2201 | −0.637 | −9.898 |
-| `B0044` | **0.0689** | 0.0705 | 0.2207 | −0.270 | −12.004 |
-| `B0045` | **0.0821** | 0.0954 | 0.0892 | −25.908 | −30.710 |
-| `B0046` | 0.1133 | 0.1331 | **0.0612** | −9.280 | −2.000 |
-| `B0047` | 0.1483 | 0.1722 | **0.0295** | −23.968 | **+0.013** |
-| `B0048` | 0.1406 | 0.1578 | **0.0332** | −16.497 | **+0.022** |
+### Temperature and state of health
 
-### Key empirical and statistical findings
+The histograms show the distribution of temperature and SoH across recorded cycles. Batteries with longer records contribute more observations to these plots.
 
-* **Superior aggregate stability of exponential decay:** The two-parameter exponential law achieves the lowest mean prediction error across the 11 cells ($\mathrm{RMSE} = 0.1244\text{ Ah}$, $\mathrm{MAE} = 0.1119\text{ Ah}$), reducing mean RMSE by **19.6%** compared to the linear model ($0.1548\text{ Ah}$) and **28.8%** compared to the quadratic model ($0.1747\text{ Ah}$), and ranks first on 7 of the 11 individual cells (`B0005`, `B0007`, `B0018`, `B0042`–`B0045`).
-* **Strong positive explanatory fit on well-behaved long trajectories:** On long-duration cells `B0005` and `B0007` (168 cycles each), the exponential model explains approximately **71.2%** and **69.8%** of test-set capacity variance ($R^2 = 0.712$ and $0.698$) with RMSE near $0.020\text{ Ah}$.
-* **Quadratic extrapolation divergence vs. accelerated late-life decay:** On cells with steady exponential fade (`B0005`, `B0007`, `B0043`, `B0044`), quadratic curvature ($cn^2$) overfits early transients and diverges sharply during extrapolation ($R^2 < -7$). Conversely, on cells exhibiting late-life downward acceleration (`B0006`, `B0046`, `B0047`, `B0048`), the quadratic curve captures the steeper tail better than linear or exponential fits.
-* **Anomalous regime shift in `B0042` and negative aggregate $R^2$:** Cell `B0042` exhibits an abrupt capacity drop in its final 30% cycles, producing high extrapolation errors across all three smooth parametric laws ($\mathrm{RMSE} = 0.569$–$0.886\text{ Ah}$). Combined with narrow test-window variance and rest-induced capacity regeneration spikes, this drives the mean out-of-sample $R^2$ below zero when evaluated strictly against the local test-window mean $\bar{C}_{\mathrm{test}}$.
-* **Observed linear correlations:** Across the full 1,415-row dataset, `soh` exhibits a negative linear correlation with `cycle` ($r = -0.62$), while `capacity` shows a positive empirical correlation with `temperature` ($r = 0.54$). Because these coefficients reflect pooled observational data across heterogeneous cell groups rather than controlled single-variable experiments, they quantify linear association rather than direct causal effects.
+![Side-by-side histograms of temperature and state of health](results/figures/temperature_and_soh.png)
 
-After reproducing the workflow locally, inspect `results/figures/capacity_by_cycle.png`, `results/figures/temperature_and_soh.png`, and `results/figures/correlation_heatmap.png` for visual diagnostics.
+### Correlations between variables
 
----
+The heatmap shows Pearson correlations between the numeric columns. The values summarize associations across all batteries and cannot establish causal effects.
+
+![Pearson correlation matrix for cycle, voltage, temperature, capacity, SoH, and RUL](results/figures/correlation_heatmap.png)
 
 ## Limitations
 
-* **Univariate cycle-index parameterization:** The models in `src/models.py` predict capacity solely as a function of cycle index $n$, without incorporating operating `temperature` or `voltage` as dynamic covariates.
-* **Capacity regeneration transients:** Temporary capacity recovery following rest intervals between charge–discharge runs produces sharp upward spikes in measured capacity that smooth monotonic functions cannot track.
-* **Regime-shift ("knee point") behavior:** Abrupt transitions from gradual SEI-dominated fade to rapid late-life capacity collapse (notably in `B0042`) violate constant-parameter extrapolation from the first 70% of cycles.
-* **Controlled laboratory cycling protocols:** NASA PCoE cells were tested under fixed laboratory load profiles; generalizing fitted decay constants to variable real-world duty cycles requires adaptive state estimation.
+- **Negative R².** All three models had negative mean R². For an individual battery, a negative R² means the model produced a larger sum of squared errors than a constant prediction equal to the test mean. This mean is a reference for scoring and is unknown at prediction time.
+- **Single predictor.** The models use cycle number alone. They cannot account directly for differences in temperature or voltage between cycles.
+- **Battery selection.** The minimum record length limits the comparison to 11 of the 34 batteries. The results may differ for batteries with shorter records.
+- **Extrapolation.** The models extend trends from earlier cycles into a later period. A change in the rate of capacity loss can reduce accuracy. The evaluation covers one chronological split per battery and does not measure performance on unseen batteries.
 
-Future extensions could incorporate Arrhenius temperature terms, rolling-window parameter re-estimation, or Gaussian Process / Kalman state-space models to track capacity regeneration and knee-point transitions.
+## Repository Structure
 
----
+The tree includes the training and test files generated locally by Snakemake.
 
-## Running tests
+```text
+nasa-battery-degradation/
+├── .gitignore
+├── LICENSE
+├── README.md
+├── Snakefile
+├── download_data.py
+├── environment.yml
+├── data/
+│   ├── LICENSE
+│   ├── battery_cycle_level_dataset_CLEAN_FINAL.csv
+│   └── processed/
+│       ├── train.csv
+│       └── test.csv
+├── src/
+│   ├── load_data.py
+│   ├── explore.py
+│   ├── preprocess.py
+│   ├── models.py
+│   └── evaluate.py
+├── tests/
+│   ├── test_load_data.py
+│   └── test_models.py
+└── results/
+    ├── figures/
+    │   ├── capacity_by_cycle.png
+    │   ├── temperature_and_soh.png
+    │   └── correlation_heatmap.png
+    └── tables/
+        ├── battery_summary.csv
+        ├── descriptive_statistics.csv
+        ├── pearson_correlations.csv
+        ├── model_parameters.csv
+        ├── model_metrics.csv
+        ├── model_comparison.csv
+        └── predictions.csv
+```
 
-With the `battery` Conda environment active, run from the repository root using `python -m pytest` (so the repository root is included on `sys.path` for importing `src`):
+## Installation and Usage
 
-    python -m pytest -q
+### Set up the environment
 
-The test suite (`tests/test_load_data.py` and `tests/test_models.py`) verifies:
-* Schema completeness, missing-value rejection, regex validation of `BXXXX` battery IDs, duplicate `(battery_id, cycle)` detection, and physical domain bounds (`cycle > 0`, `capacity > 0`, `voltage > 0`, `soh >= 0`, `rul >= 0`).
-* Exact parameter recovery for linear, exponential, and quadratic models on synthetic noiseless curves, rank-deficiency detection, and rejection of non-convergent `curve_fit` solutions.
+Install Git and Conda. If you already have a local copy, start with the Conda commands in the repository root.
 
-A successful Snakemake dry run (`snakemake --cores 1 -n`) indicates that declared outputs exist and are up to date; a full end-to-end reproduction should be verified on a clean checkout.
+```bash
+git clone https://github.com/ugurbabayev-hash/nasa-battery-degradation.git
+cd nasa-battery-degradation
+conda env create -f environment.yml
+conda activate battery
+```
 
----
+### Download or validate the dataset
 
-## Repository structure
+```bash
+python download_data.py
+```
 
-    nasa-battery-degradation/
-    ├── README.md                 # Project documentation and reproduction guide
-    ├── environment.yml           # Pinned Conda environment specification
-    ├── Snakefile                 # Automated Snakemake scientific workflow
-    ├── download_data.py          # Dataset acquisition and validation helper (KaggleHub)
-    ├── LICENSE                   # MIT License for repository source code
-    ├── data/
-    │   ├── LICENSE               # Apache License 2.0 for NASA dataset
-    │   ├── battery_cycle_level_dataset_CLEAN_FINAL.csv
-    │   └── processed/            # Generated train.csv and test.csv splits
-    ├── src/
-    │   ├── load_data.py          # CSV ingestion and strict domain/schema validation
-    │   ├── explore.py            # Descriptive statistics, Pearson correlations, and EDA plots
-    │   ├── preprocess.py         # Chronological 70/30 per-battery train/test splitting
-    │   ├── models.py             # Linear, exponential, and quadratic model fitting
-    │   └── evaluate.py           # Out-of-sample RMSE, MAE, R² metrics and predictions
-    ├── tests/
-    │   ├── test_load_data.py     # Unit tests for data ingestion and validation rules
-    │   └── test_models.py        # Unit tests for curve fitting and edge-case handling
-    └── results/
-        ├── figures/              # Generated 300 DPI PNG figures for manuscript
-        └── tables/               # Generated CSV summary, correlation, parameter, and metric tables
+The script validates the included CSV without replacing it. If the file is missing, the script uses KaggleHub to download it and then validates it.
 
----
+If the automatic download fails, download the [Kaggle dataset](https://www.kaggle.com/datasets/yashxss/nasa-battery-cycle-level-dataset) manually. Extract `battery_cycle_level_dataset_CLEAN_FINAL.csv` into `data/` and rerun the script.
+
+### Run the tests and workflow
+
+```bash
+python -m pytest -q
+snakemake --cores 1
+```
+
+All 37 tests passed and the full current Snakemake workflow completed successfully in a freshly created Conda environment on Linux.
+
+The default target, `all`, lists the required outputs. Snakemake runs the rules needed to produce missing or outdated files. Use `snakemake --cores 1 --forceall` to regenerate all outputs, including those already in the repository.
+
+The `explore` and `preprocess` rules read the input CSV independently. Model fitting depends on the training split. Evaluation requires both the fitted parameters and the test split.
+
+| Rule | Outputs |
+| --- | --- |
+| `explore` | Descriptive statistics, battery summaries, and Pearson correlations in [results/tables](results/tables/), plus exploratory plots in [results/figures](results/figures/) |
+| `preprocess` | Chronological splits in `data/processed/train.csv` and `data/processed/test.csv` |
+| `fit_models` | [Fitted parameters](results/tables/model_parameters.csv) for each battery and model |
+| `evaluate` | [Per-battery metrics](results/tables/model_metrics.csv), [model comparison](results/tables/model_comparison.csv), and [predictions and residuals](results/tables/predictions.csv) |
+
+Dataset acquisition via `download_data.py` and testing with pytest are separate from the Snakemake workflow.
 
 ## Team contributions
 
-| Member | Role & Contributions |
-| :--- | :--- |
-| Ugur Babayev | Repository architecture, Snakemake workflow (`Snakefile`), data ingestion/validation (`src/load_data.py`, `download_data.py`), and unit tests |
-| Ibrahim Ibrahimli | Exploratory data analysis, Pearson correlation diagnostics, and visualization (`src/explore.py`) |
-| Isa | Chronological data filtering and leakage-free train/test splitting (`src/preprocess.py`) |
-| Ruslan Hasanov | Parametric degradation modeling and out-of-sample evaluation (`src/models.py`, `src/evaluate.py`) |
-| Ramal | Modeling verification and collaborative analysis |
-| Aliasgar | Repository documentation (`README.md`) and reproducibility verification |
-
----
+| Team member | Contributions |
+| --- | --- |
+| Ugur Babayev | Repository setup, data loading, validation, exploratory analysis, preprocessing, model implementation, evaluation, Snakemake and environment configuration |
+| Ibrahim Ibrahimli | Model unit tests and pipeline testing |
+| Isa Mahammadov | Data validation unit tests |
+| Ruslan Hasanov | Dataset acquisition and download script |
+| Aliasgar Gasimov | Repository documentation |
+| Ramal Farzaliyev | Visualization (currently pending) |
 
 ## AI use disclosure
 
-Gemini and ChatGPT were used for brainstorming, refining code structure, and editing the clarity and formatting of the documentation. All scientific analyses, model implementations, numerical outputs, and interpretations were verified by the authors.
-
----
+The team used Gemini for brainstorming and ChatGPT and Codex for assistance with code generation, implementation, debugging, and documentation.
 
 ## References
 
-1. Saha, B., & Goebel, K. (2007). *Battery Data Set*. NASA Ames Prognostics Data Repository, NASA Ames Research Center, Moffett Field, CA.
-2. Vetter, J., et al. (2005). Ageing mechanisms in lithium-ion batteries. *Journal of Power Sources*, 147(1–2), 184–195.
-3. Pedregosa, F., et al. (2011). Scikit-learn: Machine Learning in Python. *Journal of Machine Learning Research*, 12, 2825–2830.
-4. Virtanen, P., et al. (2020). SciPy 1.0: Fundamental Algorithms for Scientific Computing in Python. *Nature Methods*, 17, 261–272.
-5. Köster, J., & Rahmann, S. (2012). Snakemake—a scalable bioinformatics workflow engine. *Bioinformatics*, 28(19), 2520–2522.
+1. NASA Ames Prognostics Center of Excellence. [Li-ion Battery Aging Datasets](https://data.nasa.gov/dataset/li-ion-battery-aging-datasets). NASA Open Data Portal. Experimental procedures and measurement units.
+2. Saha, B., & Goebel, K. (2009). [Modeling Li-ion Battery Capacity Depletion in a Particle Filtering Framework](https://www.papers.phmsociety.org/index.php/phmconf/article/download/1614/578). *Annual Conference of the Prognostics and Health Management Society*. Background on empirical capacity modeling.
 
----
+## Licenses
 
-## License
-
-See [LICENSE](LICENSE) for the repository's software license (MIT License). The [NASA Battery Cycle-Level Dataset](https://www.kaggle.com/datasets/yashxss/nasa-battery-cycle-level-dataset) (`data/battery_cycle_level_dataset_CLEAN_FINAL.csv`) is distributed separately under the [Apache License 2.0](data/LICENSE).
+The software is licensed under the [MIT License](LICENSE). The dataset is distributed under the [Apache License 2.0](data/LICENSE).
