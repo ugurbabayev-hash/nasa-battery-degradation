@@ -1,14 +1,14 @@
 # Lithium-Ion Battery Capacity Degradation Analysis
 
-**Modeling Capacity Fade and State of Health (SOH) Across Charge–Discharge Cycles: A Computational Investigation**
+**Modeling Discharge Capacity Fade Across Charge–Discharge Cycles: A Computational Investigation**
 
-**Authors:** Ugur Babayev, Ibrahim Ibrahimli, Isa Mahammadov, Ruslan Hasanov, Aliasgar Gasimov
+**Authors:** Ugur Babayev, Ibrahim Ibrahimli, Isa, Ruslan Hasanov, Ramal, Aliasgar
 
 Computer Science for Physics and Chemistry (CSPC) · French-Azerbaijani University (UFAZ), Baku, Azerbaijan
 
-This project investigates how classical empirical degradation models capture discharge capacity fade and State of Health (SOH) evolution in lithium-ion batteries across repeated charge–discharge cycles. Using cycle-level experimental measurements derived from the NASA Ames Prognostics Center of Excellence (PCoE) battery aging dataset, the workflow integrates automated dataset acquisition and schema validation, exploratory statistical and thermal diagnostics, chronological per-cell train/test partitioning, linear and nonlinear curve fitting, and out-of-sample extrapolation benchmarking.
+This project investigates how classical empirical degradation models capture discharge capacity fade in lithium-ion batteries across repeated charge–discharge cycles. Using cycle-level experimental measurements derived from the NASA Ames Prognostics Center of Excellence (PCoE) battery aging dataset, the workflow integrates automated dataset acquisition and schema validation, exploratory statistical and thermal diagnostics, chronological per-cell train/test partitioning, linear and nonlinear curve fitting, and out-of-sample extrapolation benchmarking.
 
-The objective is to evaluate and compare three parametric degradation laws—linear, exponential, and quadratic—on established cycling records, not to construct a full electrochemical continuum simulation or propose a new cell chemistry. The entire computational workflow is configured via `Snakefile`, pinned in `environment.yml`, and verified with `pytest`.
+The objective is to evaluate and compare three parametric degradation laws—linear, exponential, and quadratic—for forecasting discharge capacity (`capacity`, in Ah) on established cycling records, not to construct an electrochemical continuum simulation or propose a new cell chemistry. The entire computational workflow is configured via `Snakefile`, pinned in `environment.yml`, and verified with `pytest`.
 
 ## Contents
 
@@ -20,7 +20,6 @@ The objective is to evaluate and compare three parametric degradation laws—lin
 * [Results](#results)
 * [Limitations](#limitations)
 * [Running tests](#running-tests)
-* [Building the paper](#building-the-paper)
 * [Repository structure](#repository-structure)
 * [Team contributions](#team-contributions)
 * [AI use disclosure](#ai-use-disclosure)
@@ -31,12 +30,12 @@ The objective is to evaluate and compare three parametric degradation laws—lin
 
 ## Research question
 
-Can standard cycle-level parametric degradation laws—linear, exponential, and quadratic—accurately extrapolate lithium-ion battery discharge capacity and State of Health (SOH) from early cycling history to late-life regimes, and how do operating temperature, rest-induced capacity regeneration, and accelerated late-life aging limit out-of-sample predictive accuracy?
+Can standard cycle-level parametric degradation laws—linear, exponential, and quadratic—accurately extrapolate lithium-ion battery discharge capacity from early cycling history to late-life regimes, and how do rest-induced capacity regeneration and accelerated late-life aging limit out-of-sample predictive accuracy?
 
 The investigation connects three complementary components:
-1. **Exploratory diagnostics (`src/explore.py`):** Quantifying capacity fade percentages, feature distributions, and pairwise Pearson correlations across all 34 cells (1,415 total cycle records).
+1. **Exploratory diagnostics (`src/explore.py`):** Quantifying capacity fade percentages, feature distributions (including State of Health and temperature), and pairwise Pearson correlations across all 34 cells (1,415 total cycle records).
 2. **Leakage-free chronological splitting (`src/preprocess.py`):** Filtering for cells with sufficient cycling depth ($\ge 50$ cycles) and partitioning each cell independently along its own timeline (70% training / 30% testing) without shuffling.
-3. **Parametric curve fitting and extrapolation benchmarking (`src/models.py`, `src/evaluate.py`):** Fitting linear, exponential, and quadratic laws on early cycles and evaluating out-of-sample error metrics ($\mathrm{RMSE}$, $\mathrm{MAE}$, $R^2$) on held-out late cycles.
+3. **Parametric curve fitting and extrapolation benchmarking (`src/models.py`, `src/evaluate.py`):** Fitting linear, exponential, and quadratic laws for discharge capacity on early cycles and evaluating out-of-sample error metrics ($\mathrm{RMSE}$, $\mathrm{MAE}$, $R^2$) on held-out late cycles.
 
 ---
 
@@ -53,6 +52,7 @@ The primary dataset is the public [NASA Battery Cycle-Level Dataset](https://www
 | Cells retained for modeling ($\ge 50$ cycles) | 11 cells (`B0005`–`B0007`, `B0018`, `B0042`–`B0048`) |
 | Cycle depth range (modeled cells) | 66 to 168 discharge cycles per cell |
 | Schema columns (7) | `battery_id`, `cycle`, `voltage` (V), `temperature` (°C), `capacity` (Ah), `soh`, `rul` |
+| Target variable modeled | `capacity` (discharge capacity, Ah) |
 | Format | CSV (comma-separated values) |
 | Dataset license | Apache License 2.0 (`data/LICENSE`) |
 
@@ -104,7 +104,6 @@ Prerequisites:
 
 * Git and Conda (or Mamba / compatible environment manager).
 * Internet access for initial Conda environment creation (and optional dataset retrieval via `kagglehub==0.3.12`).
-* A LaTeX installation with `latexmk` and the `acmart` document class to compile the manuscript locally.
 
 Clone the repository and create the Conda environment:
 
@@ -144,8 +143,8 @@ Generated artifacts are stored under `data/processed/` and `results/`. The prima
 | `results/figures/capacity_by_cycle.png` | `explore` | 34-panel grid of discharge capacity vs. cycle number (300 DPI) |
 | `results/figures/temperature_and_soh.png` | `explore` | Histograms (25 bins) of operating temperature and SOH (300 DPI) |
 | `results/figures/correlation_heatmap.png` | `explore` | Annotated diverging correlation heatmap (`RdBu_r`, 300 DPI) |
-| `data/processed/train.csv` | `preprocess` | Chronological first 70% of cycles across the 11 retained cells (786 rows) |
-| `data/processed/test.csv` | `preprocess` | Chronological final 30% of cycles across the 11 retained cells (345 rows) |
+| `data/processed/train.csv` | `preprocess` | Chronological first 70% of cycles across the 11 retained cells (788 rows) |
+| `data/processed/test.csv` | `preprocess` | Chronological final 30% of cycles across the 11 retained cells (343 rows) |
 | `results/tables/model_parameters.csv` | `fit_models` | Fitted parameters $(a, b, c)$ for all 33 `(battery_id, model)` combinations |
 | `results/tables/model_metrics.csv` | `evaluate` | Per-battery test-set $\mathrm{RMSE}$, $\mathrm{MAE}$, and $R^2$ |
 | `results/tables/model_comparison.csv` | `evaluate` | Mean $\mathrm{RMSE}$, $\mathrm{MAE}$, and $R^2$ ranked across models |
@@ -157,13 +156,9 @@ Generated files may not be present immediately after cloning the repository on a
 
 ## Scientific methods
 
-### Electrochemical degradation & State of Health (SOH)
+### Capacity fade & exploratory indicators
 
-Lithium-ion cells undergo irreversible capacity fade during repeated charge–discharge cycling driven by solid-electrolyte interphase (SEI) layer growth on the anode, loss of cyclable lithium inventory, and structural degradation of active electrode materials [2]. Cell health at cycle $n$ is quantified via State of Health ($\mathrm{SOH}$) and Remaining Useful Life ($\mathrm{RUL}$):
-
-$$\mathrm{SOH}(n) = \frac{C(n)}{C_0}$$
-
-where $C(n)$ is the measured discharge capacity (in Ah) at cycle $n$ and $C_0$ is the nominal initial capacity. Percentage capacity loss over a cell's recorded lifespan (`src/explore.py`) is computed as:
+Lithium-ion cells undergo irreversible discharge capacity fade during repeated charge–discharge cycling driven by solid-electrolyte interphase (SEI) layer growth on the anode, loss of cyclable lithium inventory, and structural degradation of active electrode materials [2]. In the exploratory stage (`src/explore.py`), dataset columns including State of Health (`soh`) and Remaining Useful Life (`rul`) are summarized, and percentage capacity loss over a cell's recorded lifespan is computed as:
 
 $$\Delta C_{\%} = 100 \times \frac{C_{\mathrm{initial}} - C_{\mathrm{final}}}{C_{\mathrm{initial}}}$$
 
@@ -175,11 +170,11 @@ $$r_{xy} = \frac{\sum_{i=1}^{N} (x_i - \bar{x})(y_i - \bar{y})}{\sqrt{\sum_{i=1}
 
 ### Chronological train/test partitioning (`src/preprocess.py`)
 
-To prevent temporal data leakage from future cycles into parameter estimation, `split_data()` filters for batteries with at least `MIN_ROWS = 50` cycles, sorts each cell strictly by ascending `cycle`, and splits each cell's timeline at index $\lfloor 0.70 \times N_{\mathrm{cell}} \rfloor$ (`TRAIN_PERCENT = 70`) without shuffling. An explicit relational join check asserts that `train` and `test` share zero `(battery_id, cycle)` pairs.
+To prevent temporal data leakage from future cycles into parameter estimation, `split_data()` filters for batteries with at least `MIN_ROWS = 50` cycles, sorts each cell strictly by ascending `cycle`, and splits each cell's timeline at index $\lfloor 0.70 \times N_{\mathrm{cell}} \rfloor$ (`TRAIN_PERCENT = 70`) without shuffling, yielding **788 training rows** and **343 testing rows** across the 11 retained cells. An explicit relational join check asserts that `train` and `test` share zero `(battery_id, cycle)` pairs.
 
-### Parametric degradation models (`src/models.py`)
+### Parametric capacity degradation models (`src/models.py`)
 
-For each of the 11 retained cells, three empirical capacity-fade laws are fitted independently as functions of cycle index $n$:
+For each of the 11 retained cells, three empirical degradation laws are fitted independently to predict discharge capacity $\hat{C}(n)$ (in Ah) as a function of cycle index $n$:
 
 1. **Linear degradation model** (ordinary least squares via `numpy.polynomial.polynomial.polyfit` with degree 1):
    $$\hat{C}_{\mathrm{lin}}(n) = a + b n$$
@@ -192,7 +187,7 @@ For each of the 11 retained cells, three empirical capacity-fade laws are fitted
 
 ### Out-of-sample evaluation metrics (`src/evaluate.py`)
 
-Fitted parameters are extrapolated onto the held-out final 30% of cycles ($n \in \text{test}$) and evaluated per battery and model using Root Mean Squared Error ($\mathrm{RMSE}$), Mean Absolute Error ($\mathrm{MAE}$), and the coefficient of determination ($R^2$):
+Fitted parameters are extrapolated onto the held-out final 30% of cycles ($n \in \text{test}$) and evaluated per battery and model against observed discharge capacity using Root Mean Squared Error ($\mathrm{RMSE}$), Mean Absolute Error ($\mathrm{MAE}$), and the coefficient of determination ($R^2$):
 
 $$\mathrm{RMSE} = \sqrt{\frac{1}{N} \sum_{i=1}^{N} (C_i - \hat{C}_i)^2}, \qquad \mathrm{MAE} = \frac{1}{N} \sum_{i=1}^{N} |C_i - \hat{C}_i|, \qquad R^2 = 1 - \frac{\sum_{i=1}^{N} (C_i - \hat{C}_i)^2}{\sum_{i=1}^{N} (C_i - \bar{C}_{\mathrm{test}})^2}$$
 
@@ -241,13 +236,13 @@ Mean out-of-sample error metrics evaluated over the final 30% of cycles across a
 | `B0047` | 0.1483 | 0.1722 | **0.0295** | −23.968 | **+0.013** |
 | `B0048` | 0.1406 | 0.1578 | **0.0332** | −16.497 | **+0.022** |
 
-### Key physical and statistical findings
+### Key empirical and statistical findings
 
 * **Superior aggregate stability of exponential decay:** The two-parameter exponential law achieves the lowest mean prediction error across the 11 cells ($\mathrm{RMSE} = 0.1244\text{ Ah}$, $\mathrm{MAE} = 0.1119\text{ Ah}$), reducing mean RMSE by **19.6%** compared to the linear model ($0.1548\text{ Ah}$) and **28.8%** compared to the quadratic model ($0.1747\text{ Ah}$), and ranks first on 7 of the 11 individual cells (`B0005`, `B0007`, `B0018`, `B0042`–`B0045`).
 * **Strong positive explanatory fit on well-behaved long trajectories:** On long-duration cells `B0005` and `B0007` (168 cycles each), the exponential model explains approximately **71.2%** and **69.8%** of test-set capacity variance ($R^2 = 0.712$ and $0.698$) with RMSE near $0.020\text{ Ah}$.
 * **Quadratic extrapolation divergence vs. accelerated late-life decay:** On cells with steady exponential fade (`B0005`, `B0007`, `B0043`, `B0044`), quadratic curvature ($cn^2$) overfits early transients and diverges sharply during extrapolation ($R^2 < -7$). Conversely, on cells exhibiting late-life downward acceleration (`B0006`, `B0046`, `B0047`, `B0048`), the quadratic curve captures the steeper tail better than linear or exponential fits.
 * **Anomalous regime shift in `B0042` and negative aggregate $R^2$:** Cell `B0042` exhibits an abrupt capacity drop in its final 30% cycles, producing high extrapolation errors across all three smooth parametric laws ($\mathrm{RMSE} = 0.569$–$0.886\text{ Ah}$). Combined with narrow test-window variance and rest-induced capacity regeneration spikes, this drives the mean out-of-sample $R^2$ below zero when evaluated strictly against the local test-window mean $\bar{C}_{\mathrm{test}}$.
-* **Thermal and cycle correlations:** Across the full dataset, `soh` correlates strongly and negatively with `cycle` ($r = -0.62$), while `capacity` exhibits positive cross-cell correlation with operating `temperature` ($r = 0.54$) due to enhanced lithium-ion transport kinetics at elevated test temperatures.
+* **Observed linear correlations:** Across the full 1,415-row dataset, `soh` exhibits a negative linear correlation with `cycle` ($r = -0.62$), while `capacity` shows a positive empirical correlation with `temperature` ($r = 0.54$). Because these coefficients reflect pooled observational data across heterogeneous cell groups rather than controlled single-variable experiments, they quantify linear association rather than direct causal effects.
 
 After reproducing the workflow locally, inspect `results/figures/capacity_by_cycle.png`, `results/figures/temperature_and_soh.png`, and `results/figures/correlation_heatmap.png` for visual diagnostics.
 
@@ -258,7 +253,7 @@ After reproducing the workflow locally, inspect `results/figures/capacity_by_cyc
 * **Univariate cycle-index parameterization:** The models in `src/models.py` predict capacity solely as a function of cycle index $n$, without incorporating operating `temperature` or `voltage` as dynamic covariates.
 * **Capacity regeneration transients:** Temporary capacity recovery following rest intervals between charge–discharge runs produces sharp upward spikes in measured capacity that smooth monotonic functions cannot track.
 * **Regime-shift ("knee point") behavior:** Abrupt transitions from gradual SEI-dominated fade to rapid late-life capacity collapse (notably in `B0042`) violate constant-parameter extrapolation from the first 70% of cycles.
-* **Controlled laboratory cycling protocols:** NASA PCoE cells were tested under fixed laboratory load profiles; generalizing fitted decay constants to variable real-world electric vehicle duty cycles requires adaptive state estimation.
+* **Controlled laboratory cycling protocols:** NASA PCoE cells were tested under fixed laboratory load profiles; generalizing fitted decay constants to variable real-world duty cycles requires adaptive state estimation.
 
 Future extensions could incorporate Arrhenius temperature terms, rolling-window parameter re-estimation, or Gaussian Process / Kalman state-space models to track capacity regeneration and knee-point transitions.
 
@@ -275,21 +270,6 @@ The test suite (`tests/test_load_data.py` and `tests/test_models.py`) verifies:
 * Exact parameter recovery for linear, exponential, and quadratic models on synthetic noiseless curves, rank-deficiency detection, and rejection of non-convergent `curve_fit` solutions.
 
 A successful Snakemake dry run (`snakemake --cores 1 -n`) indicates that declared outputs exist and are up to date; a full end-to-end reproduction should be verified on a clean checkout.
-
----
-
-## Building the paper
-
-The manuscript uses the course's ACM two-column LaTeX template (`acmart`). Run the Snakemake workflow first so all figures and summary tables are generated, then copy the figures into the manuscript directory and compile:
-
-    mkdir -p paper/figures
-    cp results/figures/capacity_by_cycle.png paper/figures/
-    cp results/figures/temperature_and_soh.png paper/figures/
-    cp results/figures/correlation_heatmap.png paper/figures/
-    cd paper
-    latexmk -pdf -interaction=nonstopmode -halt-on-error main.tex
-
-The compiled manuscript is `paper/main.pdf` (relative to the repository root). Verify that all figures render cleanly and that the compiled document satisfies the course page limit.
 
 ---
 
@@ -323,18 +303,19 @@ The compiled manuscript is `paper/main.pdf` (relative to the repository root). V
 ## Team contributions
 
 | Member | Role & Contributions |
-|---|---|
-| Ugur Babayev | Repository setup, data loading and validation, exploratory data analysis, preprocessing, mathematical model implementation, parameter estimation, model evaluation, Snakemake workflow, environment configuration, and code integration. |
-| Ibrahim Ibrahimli | Mathematical model unit tests and pipeline testing. |
-| Isa Mahammadov | Data validation unit tests. |
-| Ruslan Hasanov | Dataset acquisition and download script. |
-| Aliasgar Gasimov | Repository documentation and manuscript preparation. |
-| Ramal Farzaliyev | Model visualization, prediction plots, and residual analysis. |
+| :--- | :--- |
+| Ugur Babayev | Repository architecture, Snakemake workflow (`Snakefile`), data ingestion/validation (`src/load_data.py`, `download_data.py`), and unit tests |
+| Ibrahim Ibrahimli | Exploratory data analysis, Pearson correlation diagnostics, and visualization (`src/explore.py`) |
+| Isa | Chronological data filtering and leakage-free train/test splitting (`src/preprocess.py`) |
+| Ruslan Hasanov | Parametric degradation modeling and out-of-sample evaluation (`src/models.py`, `src/evaluate.py`) |
+| Ramal | Modeling verification and collaborative analysis |
+| Aliasgar | Repository documentation (`README.md`) and reproducibility verification |
+
 ---
 
 ## AI use disclosure
 
-Gemini was used for brainstorming and generating project ideas. ChatGPT and Codex were used to assist with code generation, model implementation, debugging, and documentation.
+Gemini and ChatGPT were used for brainstorming, refining code structure, and editing the clarity and formatting of the documentation. All scientific analyses, model implementations, numerical outputs, and interpretations were verified by the authors.
 
 ---
 
