@@ -11,7 +11,6 @@ TABLES = RESULTS / "tables"
 
 
 def battery_summary(df):
-    # compare first and last capacity for each battery
     df = df.sort_values("cycle")
     summary = df.groupby("battery_id").agg(
         observations=("cycle", "size"),
@@ -22,10 +21,9 @@ def battery_summary(df):
     first = summary["initial_capacity"]
     last = summary["final_capacity"]
 
-    # skip batteries with a single row or a zero starting capacity,
-    # otherwise the percentage is meaningless (or a divide by zero)
-    ok = (summary["observations"] > 1) & (first != 0)
-    summary["capacity_loss_pct"] = 100 * (first - last) / first.where(ok)
+    # Capacity loss requires two readings and a nonzero starting value.
+    valid = (summary["observations"] > 1) & (first != 0)
+    summary["capacity_loss_pct"] = 100 * (first - last) / first.where(valid)
     return summary
 
 
@@ -37,13 +35,12 @@ def plot_capacity(df):
     fig, axes = plt.subplots(nrows, ncols, figsize=(13, 2 * nrows),
                              sharey=True, squeeze=False, layout="constrained")
 
-    for ax, (bid, g) in zip(axes.flat, groups):
-        ax.plot(g["cycle"], g["capacity"], marker=".", markersize=3)
-        ax.set_title(bid, fontsize=10)
+    for ax, (battery_id, battery) in zip(axes.flat, groups):
+        ax.plot(battery["cycle"], battery["capacity"], marker=".", markersize=3)
+        ax.set_title(battery_id, fontsize=10)
         ax.grid(alpha=0.25)
 
-    # hide the empty panels at the end
-    for ax in list(axes.flat)[groups.ngroups:]:
+    for ax in axes.flat[groups.ngroups:]:
         ax.set_visible(False)
 
     fig.suptitle("Capacity by battery and cycle")
@@ -74,11 +71,10 @@ def plot_correlations(corr):
     ax.set_yticks(range(len(corr)), corr.index)
     ax.set_title("Correlations between variables")
 
-    # write the value in each cell, white text on the dark cells
     for i, row in enumerate(corr.to_numpy()):
-        for j, val in enumerate(row):
-            color = "white" if abs(val) > 0.65 else "black"
-            ax.text(j, i, f"{val:.2f}", ha="center", va="center", color=color)
+        for j, value in enumerate(row):
+            color = "white" if abs(value) > 0.65 else "black"
+            ax.text(j, i, f"{value:.2f}", ha="center", va="center", color=color)
 
     fig.colorbar(im, ax=ax, label="Pearson r")
     fig.savefig(FIGURES / "correlation_heatmap.png", dpi=300)

@@ -1,3 +1,5 @@
+from pathlib import Path
+
 DATA = "data/battery_cycle_level_dataset_CLEAN_FINAL.csv"
 
 
@@ -14,12 +16,26 @@ rule all:
         "results/tables/model_parameters.csv",
         "results/tables/model_metrics.csv",
         "results/tables/model_comparison.csv",
+        "results/tables/baseline_metrics.csv",
+        "results/tables/baseline_summary.csv",
         "results/tables/predictions.csv"
+
+
+rule download_data:
+    input:
+        [DATA] if Path(DATA).exists() else [],
+        "download_data.py",
+        "src/load_data.py"
+    # Only the marker may be removed during forced runs.
+    output:
+        touch("data/processed/dataset.ok")
+    shell:
+        "python download_data.py"
 
 
 rule explore:
     input:
-        DATA,
+        "data/processed/dataset.ok",
         "src/load_data.py",
         "src/explore.py"
     output:
@@ -35,8 +51,9 @@ rule explore:
 
 rule preprocess:
     input:
-        DATA,
+        "data/processed/dataset.ok",
         "src/load_data.py",
+        "config.yaml",
         "src/preprocess.py"
     output:
         "data/processed/train.csv",
@@ -57,6 +74,7 @@ rule fit_models:
 
 rule evaluate:
     input:
+        "data/processed/train.csv",
         "data/processed/test.csv",
         "results/tables/model_parameters.csv",
         "src/models.py",
@@ -64,6 +82,8 @@ rule evaluate:
     output:
         "results/tables/model_metrics.csv",
         "results/tables/model_comparison.csv",
+        "results/tables/baseline_metrics.csv",
+        "results/tables/baseline_summary.csv",
         "results/tables/predictions.csv"
     shell:
         "python src/evaluate.py"

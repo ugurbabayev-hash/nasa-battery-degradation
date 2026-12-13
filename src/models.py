@@ -1,6 +1,6 @@
-from pathlib import Path
 import sys
 import warnings
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -17,7 +17,6 @@ def exponential(x, a, b):
 
 
 def predict(model, cycles, params):
-    # params are ordered a, b (and c for quadratic)
     x = np.asarray(cycles, dtype=float)
     if model == "exponential":
         return exponential(x, *params)
@@ -38,17 +37,16 @@ def fit_model(model, cycles, capacity):
         raise ValueError(f"Need at least {n_params} distinct cycles")
 
     if model == "exponential":
-        # turn the "could not estimate covariance" warning into a real error
-        # so a bad fit gets caught instead of silently saved
+        # Reject fits with unreliable covariance estimates.
         with warnings.catch_warnings():
             warnings.simplefilter("error", OptimizeWarning)
             params, _ = curve_fit(exponential, x, y, p0=(y.mean(), 0.0))
     else:
-        params, diag = np.polynomial.polynomial.polyfit(
+        params, diagnostics = np.polynomial.polynomial.polyfit(
             x, y, deg=n_params - 1, full=True
         )
-        # diag[1] is the rank of the design matrix
-        if diag[1] < n_params:
+        rank = diagnostics[1]
+        if rank < n_params:
             raise ValueError("Polynomial fit is rank deficient")
 
     if not np.isfinite(params).all():
@@ -62,26 +60,25 @@ def main():
     rows = []
     n_failed = 0
 
-    for bid, g in train.groupby("battery_id"):
+    for battery_id, battery in train.groupby("battery_id"):
         for model in MODELS:
             try:
-                params = fit_model(model, g["cycle"], g["capacity"])
+                params = fit_model(model, battery["cycle"], battery["capacity"])
             except (ValueError, RuntimeError, OptimizeWarning, np.linalg.LinAlgError) as e:
-                print(f"{bid} {model} fit failed: {e}", file=sys.stderr)
+                print(f"{battery_id} {model} fit failed: {e}", file=sys.stderr)
                 n_failed += 1
                 continue
 
-            # linear and exponential have no c, so fill it with NaN
-            a, b, *rest = params
-            c = rest[0] if rest else np.nan
-            rows.append((bid, model, a, b, c))
+            a, b = params[:2]
+            c = params[2] if model == "quadratic" else np.nan
+            rows.append((battery_id, model, a, b, c))
 
     if not rows:
         raise SystemExit("No successful fits to save")
 
     PARAMS_PATH.parent.mkdir(parents=True, exist_ok=True)
-    out = pd.DataFrame(rows, columns=["battery_id", "model", "a", "b", "c"])
-    out.to_csv(PARAMS_PATH, index=False)
+    fits = pd.DataFrame(rows, columns=["battery_id", "model", "a", "b", "c"])
+    fits.to_csv(PARAMS_PATH, index=False)
 
     print(f"Saved {len(rows)} fits to {PARAMS_PATH}")
     if n_failed:

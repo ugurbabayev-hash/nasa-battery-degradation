@@ -1,4 +1,5 @@
 from pathlib import Path
+
 import numpy as np
 import pandas as pd
 
@@ -9,8 +10,7 @@ NUMERIC_COLUMNS = COLUMNS[1:]
 
 
 def check_data(df):
-    # make sure all the columns we need are there
-    missing = [c for c in COLUMNS if c not in df.columns]
+    missing = [column for column in COLUMNS if column not in df.columns]
     if missing:
         raise ValueError(f"Missing columns: {missing}")
 
@@ -20,7 +20,6 @@ def check_data(df):
     if df.isnull().any().any():
         raise ValueError("Dataset has missing values")
 
-    # battery ids should be clean strings
     ids = df["battery_id"].astype("string")
     if (ids == "").any():
         raise ValueError("Some battery ids are empty")
@@ -40,7 +39,6 @@ def check_data(df):
         if np.isinf(df[col]).any():
             raise ValueError(f"Column '{col}' has infinite values")
 
-    # check numerical ranges
     if (df["cycle"] <= 0).any() or (df["cycle"] % 1 != 0).any():
         raise ValueError("Cycle numbers must be positive integers")
 
@@ -56,7 +54,7 @@ def check_data(df):
 
 
 def load_data(path=DATA_PATH):
-    """Load the battery CSV and check it's clean."""
+    """Load and validate the battery CSV."""
     df = pd.read_csv(path, dtype={"battery_id": "string"})
     check_data(df)
     return df

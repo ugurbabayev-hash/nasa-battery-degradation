@@ -48,7 +48,13 @@ The [model comparison](results/tables/model_comparison.csv) gives each battery e
 | Linear | $a + bn$ | 0.1548 | 0.1402 | −12.27 |
 | Quadratic | $a + bn + cn^2$ | 0.1747 | 0.1587 | −10.66 |
 
-**The exponential model had the lowest mean RMSE and MAE.** It also had the lowest [test RMSE](results/tables/model_metrics.csv) for 7 of the 11 batteries. The quadratic model had the lowest RMSE for the other 4.
+**Among the three fitted models, the exponential model had the lowest mean RMSE and MAE.** It also had the lowest [test RMSE](results/tables/model_metrics.csv) for 7 of the 11 batteries. The quadratic model had the lowest RMSE for the other 4.
+
+### Naive baseline
+
+For each battery, the baseline predicts its last training capacity for every test cycle. We calculate [per-battery metrics](results/tables/baseline_metrics.csv) and give each battery the same weight in the [baseline summary](results/tables/baseline_summary.csv).
+
+The baseline achieved a mean RMSE of **0.0982 Ah**, a mean MAE of **0.0862 Ah**, and a mean R² of **−2.27**. Both mean errors were lower than those of all three fitted models on this split.
 
 ## Visualizations
 
@@ -89,12 +95,14 @@ nasa-battery-degradation/
 ├── LICENSE
 ├── README.md
 ├── Snakefile
+├── config.yaml
 ├── download_data.py
 ├── environment.yml
 ├── data/
 │   ├── LICENSE
 │   ├── battery_cycle_level_dataset_CLEAN_FINAL.csv
 │   └── processed/
+│       ├── dataset.ok
 │       ├── train.csv
 │       └── test.csv
 ├── src/
@@ -105,13 +113,17 @@ nasa-battery-degradation/
 │   └── evaluate.py
 ├── tests/
 │   ├── test_load_data.py
-│   └── test_models.py
+│   ├── test_models.py
+│   ├── test_preprocess.py
+│   └── test_evaluate.py
 └── results/
     ├── figures/
     │   ├── capacity_by_cycle.png
     │   ├── temperature_and_soh.png
     │   └── correlation_heatmap.png
     └── tables/
+        ├── baseline_metrics.csv
+        ├── baseline_summary.csv
         ├── battery_summary.csv
         ├── descriptive_statistics.csv
         ├── pearson_correlations.csv
@@ -136,6 +148,8 @@ conda activate battery
 
 ### Download or validate the dataset
 
+Snakemake handles this step automatically. To run it separately, use the following command.
+
 ```bash
 python download_data.py
 ```
@@ -151,20 +165,23 @@ python -m pytest -q
 snakemake --cores 1
 ```
 
-All 37 tests passed and the full current Snakemake workflow completed successfully in a freshly created Conda environment on Linux.
+All 51 tests passed and the full Snakemake workflow completed successfully in a Conda environment on Linux.
+
+[config.yaml](config.yaml) sets the minimum observations per battery (`min_rows: 50`) and the training percentage (`train_percent: 70`). Changing either setting makes Snakemake rerun preprocessing and the downstream modeling steps. The results above use the default settings.
 
 The default target, `all`, lists the required outputs. Snakemake runs the rules needed to produce missing or outdated files. Use `snakemake --cores 1 --forceall` to regenerate all outputs, including those already in the repository.
 
-The `explore` and `preprocess` rules read the input CSV independently. Model fitting depends on the training split. Evaluation requires both the fitted parameters and the test split.
+The `explore` and `preprocess` rules read the input CSV independently. Model fitting depends on the training split. Evaluation uses the fitted parameters and test split, plus the training split for the baseline.
 
 | Rule | Outputs |
 | --- | --- |
+| `download_data` | Validates or downloads the CSV and creates `data/processed/dataset.ok`. Only this marker is a rule output, so forced runs preserve the original CSV. |
 | `explore` | Descriptive statistics, battery summaries, and Pearson correlations in [results/tables](results/tables/), plus exploratory plots in [results/figures](results/figures/) |
 | `preprocess` | Chronological splits in `data/processed/train.csv` and `data/processed/test.csv` |
 | `fit_models` | [Fitted parameters](results/tables/model_parameters.csv) for each battery and model |
-| `evaluate` | [Per-battery metrics](results/tables/model_metrics.csv), [model comparison](results/tables/model_comparison.csv), and [predictions and residuals](results/tables/predictions.csv) |
+| `evaluate` | [Per-battery metrics](results/tables/model_metrics.csv), [model comparison](results/tables/model_comparison.csv), [predictions and residuals](results/tables/predictions.csv), and separate baseline metrics and summary |
 
-Dataset acquisition via `download_data.py` and testing with pytest are separate from the Snakemake workflow.
+Run pytest separately from Snakemake.
 
 ## Team contributions
 
